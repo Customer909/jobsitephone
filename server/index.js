@@ -106,6 +106,67 @@ app.get('/calls', (req, res) => {
   res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JobsitePhone demo calls</title><style>body{font-family:system-ui,Arial;max-width:820px;margin:24px auto;padding:0 16px;color:#16181d}.c{border:1px solid #e4e7ec;border-radius:12px;padding:14px;margin:12px 0}pre{white-space:pre-wrap;font-family:inherit;margin:8px 0}</style><h1>Demo calls</h1>${rows}`);
 });
 
+// ---------------------------------------------------------------- signups
+// The form at jobsitephone.com/start posts here. Each signup is kept in memory,
+// written to the log as one "[signup]" JSON line (so it survives a restart in
+// Render's logs), and emailed if the Resend env vars are set.
+const signups = [];
+const SIGNUP_FIELDS = ['business', 'trade', 'city', 'services', 'area', 'current_site', 'name', 'cell', 'email', 'biz_phone', 'answer_mode', 'languages', 'notes', 'lang', 'source'];
+const ALLOWED_ORIGINS = ['https://jobsitephone.com', 'https://www.jobsitephone.com'];
+const recentByIp = new Map();
+app.use('/signup', (req, res, next) => {
+  const o = req.headers.origin;
+  if (ALLOWED_ORIGINS.includes(o)) {
+    res.set('Access-Control-Allow-Origin', o);
+    res.set('Vary', 'Origin');
+    res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.post('/signup', express.json({ limit: '20kb' }), async (req, res) => {
+  const b = req.body || {};
+  if (b.company_website) return res.json({ ok: true }); // hidden spam trap
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const now = Date.now();
+  const hits = (recentByIp.get(ip) || []).filter(t => now - t < 3600e3);
+  if (hits.length >= 5) return res.status(429).json({ ok: false });
+  recentByIp.set(ip, [...hits, now]);
+  const rec = { when: new Date().toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }) };
+  for (const k of SIGNUP_FIELDS) rec[k] = String(b[k] ?? '').trim().slice(0, 1000);
+  if (!rec.business || !rec.name || !rec.cell || !b.consent) return res.status(400).json({ ok: false, error: 'missing' });
+  signups.unshift(rec);
+  if (signups.length > 200) signups.pop();
+  console.log('[signup]', JSON.stringify(rec));
+  res.json({ ok: true });
+  emailSignup(rec);
+});
+app.get('/signups', (req, res) => {
+  if (!process.env.ADMIN_KEY || req.query.key !== process.env.ADMIN_KEY) return res.status(404).send('Not found');
+  const rows = signups.map(s => `<div class="c"><b>${esc(s.business)}</b> · ${esc(s.trade)} · ${esc(s.city)}<br><small>${esc(s.when)} · ${esc(s.lang)}</small><pre>${esc(signupText(s))}</pre></div>`).join('') || '<p>No signups yet (the list resets when the server restarts; older ones are in the Render logs, search "[signup]").</p>';
+  res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JobsitePhone signups</title><style>body{font-family:system-ui,Arial;max-width:820px;margin:24px auto;padding:0 16px;color:#16181d}.c{border:1px solid #e4e7ec;border-radius:12px;padding:14px;margin:12px 0}pre{white-space:pre-wrap;font-family:inherit;margin:8px 0}</style><h1>Signups</h1>${rows}`);
+});
+function signupText(s) {
+  return [
+    `Owner: ${s.name}`, `Cell: ${s.cell}`, `Email: ${s.email || '-'}`, `Business phone: ${s.biz_phone || '-'}`,
+    `Services: ${s.services || '-'}`, `Service area: ${s.area || '-'}`, `Current site: ${s.current_site || '-'}`,
+    `Receptionist answers: ${s.answer_mode}`, `Languages: ${s.languages}`, `Notes: ${s.notes || '-'}`, `Came from: ${s.source || '-'}`,
+  ].join('\n');
+}
+async function emailSignup(s) {
+  const { RESEND_API_KEY, NOTIFY_EMAIL, FROM_EMAIL } = process.env;
+  if (!RESEND_API_KEY || !NOTIFY_EMAIL || !FROM_EMAIL) return;
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: FROM_EMAIL, to: NOTIFY_EMAIL, subject: `New JobsitePhone signup: ${s.business} (${s.city})`, text: `${s.when}\n\n${s.business} — ${s.trade} — ${s.city}\n\n${signupText(s)}` }),
+    });
+    if (!r.ok) console.error('[signup] email failed:', r.status, await r.text());
+  } catch (e) { console.error('[signup] email failed:', e.message); }
+}
+
 // ---------------------------------------------------------------- live call
 const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true });

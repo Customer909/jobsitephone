@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get started — JobsitePhone</title>
+<meta name="description" content="Sign up for JobsitePhone: a website and a 24/7 English and Spanish receptionist for your contracting business. You only pay after you approve it.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#16181d; --ink2:#3d434f; --muted:#667085; --line:#e4e7ec; --soft:#f6f7f9; --orange:#ff6b1a; --orange-d:#e0560a; --char:#1d2128; --green:#16a34a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,system-ui,Arial,sans-serif; color:var(--ink); background:var(--soft); line-height:1.5; }
+  a { color:inherit; }
+  header { background:var(--char); color:#fff; }
+  .top { max-width:1080px; margin:0 auto; padding:0 20px; height:66px; display:flex; align-items:center; justify-content:space-between; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:900; font-size:21px; text-decoration:none; }
+  .logo svg { width:32px; height:32px; } .logo b { color:var(--orange); }
+  .lang { background:transparent; border:1px solid #4a5260; color:#fff; border-radius:999px; padding:7px 14px; font:inherit; font-weight:700; cursor:pointer; }
+  .wrap { max-width:1080px; margin:0 auto; padding:36px 20px 60px; display:grid; grid-template-columns:1.35fr .85fr; gap:28px; align-items:start; }
+  h1 { font-size:38px; line-height:1.08; letter-spacing:-.025em; margin:0 0 8px; font-weight:900; }
+  .sub { color:var(--muted); font-size:18px; margin:0 0 22px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:26px; }
+  fieldset { border:0; padding:0; margin:0 0 22px; }
+  legend { font-weight:900; font-size:18px; margin-bottom:12px; padding:0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .full { grid-column:1 / -1; }
+  label { display:block; font-weight:700; font-size:14px; margin-bottom:6px; }
+  label .opt { font-weight:500; color:var(--muted); }
+  input[type=text], input[type=tel], input[type=email], input[type=url], select, textarea { width:100%; font:inherit; padding:12px 13px; border:1px solid #d0d5dd; border-radius:10px; background:#fff; }
+  input:focus, select:focus, textarea:focus { outline:3px solid rgba(255,107,26,.25); border-color:var(--orange); }
+  .choices { display:grid; gap:8px; }
+  .choice { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:12px; padding:12px; cursor:pointer; font-weight:600; }
+  .choice input { margin-top:3px; accent-color:var(--orange); }
+  .choice small { display:block; font-weight:500; color:var(--muted); }
+  .consent { display:flex; gap:10px; align-items:flex-start; font-size:14px; color:var(--ink2); }
+  .consent input { margin-top:3px; accent-color:var(--orange); }
+  .btn { width:100%; background:var(--orange); color:#fff; border:0; border-radius:12px; padding:16px; font:inherit; font-weight:900; font-size:18px; cursor:pointer; margin-top:16px; }
+  .btn:hover { background:var(--orange-d); } .btn[disabled] { opacity:.6; cursor:wait; }
+  .err { color:#b42318; font-weight:700; margin-top:10px; display:none; }
+  .hp { position:absolute; left:-5000px; }
+  aside .card { position:sticky; top:16px; }
+  .price { font-size:15px; color:var(--muted); }
+  .price b { display:block; font-size:30px; color:var(--ink); font-weight:900; letter-spacing:-.02em; }
+  .price .mo { font-size:20px; }
+  ul.inc { list-style:none; padding:0; margin:16px 0; display:grid; gap:9px; }
+  ul.inc li { display:flex; gap:10px; }
+  ul.inc li::before { content:'✓'; color:var(--green); font-weight:900; }
+  .steps { border-top:1px solid var(--line); margin-top:16px; padding-top:16px; display:grid; gap:10px; font-size:15px; }
+  .steps div { display:flex; gap:10px; }
+  .steps span { flex:none; width:24px; height:24px; border-radius:8px; background:var(--char); color:#fff; display:grid; place-items:center; font-size:13px; font-weight:900; }
+  .demo { margin-top:16px; background:var(--soft); border-radius:12px; padding:12px 14px; font-size:14px; }
+  .demo a { font-weight:800; color:var(--orange-d); }
+  .done { text-align:center; padding:40px 20px; }
+  .done .big { font-size:44px; }
+  @media (max-width:860px) { .wrap { grid-template-columns:1fr; } aside .card { position:static; } h1 { font-size:30px; } .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><div class="top">
+  <a class="logo" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#ff6b1a"/><path fill="#fff" d="M14.5 10.5c.8-.8 2.1-.7 2.8.2l2.4 3.1c.6.8.5 1.9-.2 2.6l-1.6 1.6c1 2.1 2.8 3.9 4.9 4.9l1.6-1.6c.7-.7 1.8-.8 2.6-.2l3.1 2.4c.9.7 1 2 .2 2.8l-1.7 1.7c-1.3 1.3-3.3 1.6-4.9.8-5-2.4-9.1-6.5-11.5-11.5-.8-1.6-.5-3.6.8-4.9z"/></svg><span>Jobsite<b>Phone</b></span></a>
+  <button class="lang" id="langBtn" type="button">Español</button>
+</div></header>
+
+<div class="wrap">
+  <main>
+    <h1 data-t="h1">Get your website and receptionist</h1>
+    <p class="sub" data-t="sub">Tell us about your business. We build everything in about 2 business days, and you only pay after you approve it.</p>
+
+    <form class="card" id="f" novalidate>
+      <input class="hp" type="text" name="company_website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <fieldset>
+        <legend data-t="l1">Your business</legend>
+        <div class="grid">
+          <div class="full"><label for="business" data-t="business">Business name</label><input type="text" id="business" name="business" required autocomplete="organization"></div>
+          <div><label for="trade" data-t="trade">Type of work</label>
+            <select id="trade" name="trade" required>
+              <option value="" data-t="choose">Choose one…</option>
+              <option>Landscaping / gardening</option><option>Tree service</option><option>Concrete / masonry</option><option>Roofing</option><option>Plumbing</option><option>Electrical</option><option>HVAC</option><option>Painting</option><option>Handyman</option><option>House cleaning</option><option>Pool service</option><option>Fencing / gates</option><option>General contractor</option><option data-t="other">Other</option>
+            </select></div>
+          <div><label for="city" data-t="city">City you're based in</label><input type="text" id="city" name="city" required autocomplete="address-level2"></div>
+          <div class="full"><label for="services"><span data-t="services">Services you offer</span> <span class="opt" data-t="optional">(optional)</span></label><textarea id="services" name="services" rows="3" data-tp="servicesPh" placeholder="Example: tree trimming, tree removal, stump grinding, palm trimming"></textarea></div>
+          <div class="full"><label for="area"><span data-t="area">Cities you serve</span> <span class="opt" data-t="optional">(optional)</span></label><input type="text" id="area" name="area" data-tp="areaPh" placeholder="Example: Long Beach, Lakewood, Downey, Norwalk"></div>
+          <div class="full"><label for="current_site"><span data-t="current">Current website, Facebook or Yelp page</span> <span class="opt" data-t="optional">(optional)</span></label><input type="text" id="current_site" name="current_site" data-tp="currentPh" placeholder="Paste a link if you have one, so we can use your photos and reviews"></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend data-t="l2">How to reach you</legend>
+        <div class="grid">
+          <div><label for="name" data-t="name">Your name</label><input type="text" id="name" name="name" required autocomplete="name"></div>
+          <div><label for="cell" data-t="cell">Your cell phone</label><input type="tel" id="cell" name="cell" required autocomplete="tel" inputmode="tel"></div>
+          <div><label for="email"><span data-t="email">Email</span> <span class="opt" data-t="optional">(optional)</span></label><input type="email" id="email" name="email" autocomplete="email" autocapitalize="none"></div>
+          <div><label for="biz_phone"><span data-t="bizPhone">Number customers call now</span> <span class="opt" data-t="optional">(optional)</span></label><input type="tel" id="biz_phone" name="biz_phone" inputmode="tel" data-tp="bizPhonePh" placeholder="If different from your cell"></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend data-t="l3">Your receptionist</legend>
+        <label data-t="when">When should the receptionist answer?</label>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="answer_mode" value="missed" checked><span><span data-t="m1">When I can't pick up</span><small data-t="m1s">Your phone rings first; if you don't answer, she does.</small></span></label>
+          <label class="choice"><input type="radio" name="answer_mode" value="after_hours"><span><span data-t="m2">After hours and weekends</span><small data-t="m2s">You answer during the day; she covers nights and weekends.</small></span></label>
+          <label class="choice"><input type="radio" name="answer_mode" value="all"><span><span data-t="m3">Every call</span><small data-t="m3s">She answers everything and texts you each job.</small></span></label>
+        </div>
+        <div style="margin-top:14px"><label data-t="langs">Languages</label>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="languages" value="en_es" checked><span data-t="lg1">English and Spanish</span></label>
+            <label class="choice"><input type="radio" name="languages" value="en"><span data-t="lg2">English only</span></label>
+            <label class="choice"><input type="radio" name="languages" value="es"><span data-t="lg3">Spanish first</span></label>
+          </div></div>
+        <div style="margin-top:14px"><label for="notes"><span data-t="notes">Anything else we should know?</span> <span class="opt" data-t="optional">(optional)</span></label><textarea id="notes" name="notes" rows="3" data-tp="notesPh" placeholder="Hours, areas you don't serve, how you give estimates…"></textarea></div>
+      </fieldset>
+
+      <label class="consent"><input type="checkbox" id="consent" name="consent" required><span data-t="consent">I agree that JobsitePhone can contact me by text, phone or email about setting up my website and receptionist.</span></label>
+      <button class="btn" id="go" type="submit" data-t="submit">Send — build my preview</button>
+      <div class="err" id="err"></div>
+    </form>
+
+    <div class="card done" id="done" hidden>
+      <div class="big">✅</div>
+      <h2 data-t="doneH">Got it, thank you!</h2>
+      <p data-t="doneP">We'll build your website and receptionist and text you a link to review in about 2 business days. You only pay once you approve it.</p>
+      <p><a href="/" data-t="back">← Back to JobsitePhone</a></p>
+    </div>
+  </main>
+
+  <aside><div class="card">
+    <div class="price"><b>$299 <span style="font-size:16px;font-weight:600;color:var(--muted)" data-t="setup">setup</span></b><span data-t="then">then</span> <b class="mo" style="display:inline">$149</b><span data-t="month">/month</span></div>
+    <ul class="inc">
+      <li data-t="i1">Professional website in English and Spanish</li>
+      <li data-t="i2">24/7 receptionist that answers your calls</li>
+      <li data-t="i3">Every job lead texted to you in seconds</li>
+      <li data-t="i4">Missed-call text back</li>
+      <li data-t="i5">Google profile and review requests</li>
+      <li data-t="i6">No contract — cancel any time</li>
+    </ul>
+    <div class="steps">
+      <div><span>1</span><div data-t="s1">Send this form (2 minutes)</div></div>
+      <div><span>2</span><div data-t="s2">We build your site and receptionist</div></div>
+      <div><span>3</span><div data-t="s3">You review it — pay only if you like it</div></div>
+    </div>
+    <div class="demo"><span data-t="demo">Hear the receptionist first:</span> <a href="tel:+15626473168">(562) 647-3168</a></div>
+  </div></aside>
+</div>
+
+<script>
+const API = 'https://jobsitephone-voice.onrender.com/signup';
+const ES = {
+  h1:'Obtenga su página web y recepcionista', sub:'Cuéntenos de su negocio. Lo construimos en unos 2 días hábiles y usted paga solo después de aprobarlo.',
+  l1:'Su negocio', business:'Nombre del negocio', trade:'Tipo de trabajo', choose:'Escoja uno…', other:'Otro', city:'Ciudad donde está', services:'Servicios que ofrece', optional:'(opcional)',
+  servicesPh:'Ejemplo: poda de árboles, quitar árboles, moler troncos, palmeras', area:'Ciudades donde trabaja', areaPh:'Ejemplo: Long Beach, Lakewood, Downey, Norwalk',
+  current:'Página web, Facebook o Yelp actual', currentPh:'Pegue un enlace si tiene, para usar sus fotos y reseñas',
+  l2:'Cómo contactarlo', name:'Su nombre', cell:'Su celular', email:'Correo', bizPhone:'Número al que llaman sus clientes', bizPhonePh:'Si es diferente a su celular',
+  l3:'Su recepcionista', when:'¿Cuándo debe contestar la recepcionista?', m1:'Cuando yo no puedo contestar', m1s:'Primero suena su teléfono; si no contesta, ella contesta.',
+  m2:'Después de horas y fines de semana', m2s:'Usted contesta en el día; ella cubre noches y fines de semana.', m3:'Todas las llamadas', m3s:'Ella contesta todo y le manda cada trabajo por texto.',
+  langs:'Idiomas', lg1:'Inglés y español', lg2:'Solo inglés', lg3:'Español primero', notes:'¿Algo más que debamos saber?', notesPh:'Horario, áreas donde no trabaja, cómo da estimados…',
+  consent:'Acepto que JobsitePhone me contacte por texto, teléfono o correo para instalar mi página y recepcionista.', submit:'Enviar — hagan mi muestra',
+  doneH:'¡Recibido, gracias!', doneP:'Construimos su página y recepcionista y le mandamos un enlace por texto para revisarlo en unos 2 días hábiles. Paga solo cuando lo apruebe.', back:'← Regresar a JobsitePhone',
+  setup:'instalación', then:'luego', month:'/mes', i1:'Página web profesional en inglés y español', i2:'Recepcionista 24/7 que contesta sus llamadas', i3:'Cada cliente le llega por texto en segundos',
+  i4:'Texto automático a llamadas perdidas', i5:'Perfil de Google y reseñas', i6:'Sin contrato — cancele cuando quiera', s1:'Mande este formulario (2 minutos)', s2:'Construimos su página y recepcionista',
+  s3:'Usted lo revisa — paga solo si le gusta', demo:'Escuche a la recepcionista primero:',
+  need:'Por favor llene los campos marcados.', fail:'No se pudo enviar. Intente de nuevo o llame al (562) 647-3168.', sending:'Enviando…'
+};
+const EN = { need:'Please fill in the highlighted fields.', fail:"Couldn't send. Please try again or call (562) 647-3168.", sending:'Sending…' };
+document.querySelectorAll('[data-t]').forEach(e => EN[e.dataset.t] = EN[e.dataset.t] || e.textContent);
+document.querySelectorAll('[data-tp]').forEach(e => EN[e.dataset.tp] = e.placeholder);
+let lang = (new URLSearchParams(location.search).get('lang') === 'es' || /^es/i.test(navigator.language || '')) ? 'es' : 'en';
+function apply() {
+  const T = lang === 'es' ? ES : EN;
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach(e => { if (T[e.dataset.t]) e.textContent = T[e.dataset.t]; });
+  document.querySelectorAll('[data-tp]').forEach(e => { if (T[e.dataset.tp]) e.placeholder = T[e.dataset.tp]; });
+  document.getElementById('langBtn').textContent = lang === 'es' ? 'English' : 'Español';
+}
+document.getElementById('langBtn').onclick = () => { lang = lang === 'es' ? 'en' : 'es'; apply(); };
+apply();
+// A preview link can pass the business name: /start?b=Pearloga%20Tree%20Service
+const pre = new URLSearchParams(location.search).get('b');
+if (pre) document.getElementById('business').value = pre.slice(0, 100);
+
+const f = document.getElementById('f');
+f.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const T = lang === 'es' ? ES : EN;
+  const err = document.getElementById('err');
+  err.style.display = 'none';
+  let ok = true;
+  f.querySelectorAll('[required]').forEach(el => {
+    const bad = el.type === 'checkbox' ? !el.checked : !el.value.trim();
+    el.style.borderColor = bad ? '#d92d20' : '';
+    if (bad) ok = false;
+  });
+  if (!ok) { err.textContent = T.need; err.style.display = 'block'; return; }
+  const data = Object.fromEntries(new FormData(f).entries());
+  data.lang = lang; data.source = pre ? 'preview' : (document.referrer || 'direct');
+  const btn = document.getElementById('go');
+  btn.disabled = true; btn.textContent = T.sending;
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    f.hidden = true; document.getElementById('done').hidden = false; window.scrollTo(0, 0);
+  } catch (e) {
+    err.textContent = T.fail; err.style.display = 'block';
+    btn.disabled = false; btn.textContent = T.submit || EN.submit;
+  }
+});
+</script>
+</body>
+</html>

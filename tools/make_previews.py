@@ -4,6 +4,7 @@ official site), is noindex, and uses only public facts: name, trade, city,
 public phone, Yelp rating/count (linked to the Yelp page, no copied reviews).
 Run: python3 tools/make_previews.py
 """
+from urllib.parse import quote
 import html, os, re, json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -127,7 +128,7 @@ def page(p):
 </style>
 </head>
 <body>
-<div class="preview"><b>Website preview</b> made by JobsitePhone for {name}. This is not the official website of {name}, and it isn't live. Like it? Call <a href="tel:+15626473168">{DEMO_TEL}</a> or see <a href="https://jobsitephone.com">jobsitephone.com</a>.</div>
+<div class="preview"><b>Website preview</b> made by JobsitePhone for {name}. This is not the official website of {name}, and it isn't live. Like it? <a href="https://jobsitephone.com/start/?b={quote(p['name'])}">Make it yours</a>, call <a href="tel:+15626473168">{DEMO_TEL}</a> or see <a href="https://jobsitephone.com">jobsitephone.com</a>.</div>
 
 <header><div class="wrap top">
   <div class="logo"><div class="mark">{e(initials)}</div><div>{name}<small>{city}, California</small></div></div>
@@ -181,7 +182,7 @@ def page(p):
     <div class="box"><b>24/7 receptionist, English &amp; Spanish</b>Answers the calls you can't, takes the job details and texts them to you.</div>
     <div class="box"><b>Missed-call text back</b>Callers who hang up get a friendly text, so they don't call the next company.</div>
   </div>
-  <div class="cta"><a href="tel:+15626473168">Hear the receptionist: call {DEMO_TEL}</a></div>
+  <div class="cta"><a href="https://jobsitephone.com/start/?b={quote(p['name'])}">Make this website yours →</a> <a href="tel:+15626473168" style="background:#1d2128;margin-left:8px">Hear the receptionist: {DEMO_TEL}</a></div>
 </div></section>
 
 <footer>Website preview made by JobsitePhone for {name} · Not affiliated with or endorsed by {name} · <a href="https://jobsitephone.com" style="color:#cbd5e1">jobsitephone.com</a></footer>
