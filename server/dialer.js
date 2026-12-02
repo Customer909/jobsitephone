@@ -285,7 +285,8 @@ input,select,textarea{font:inherit;padding:9px 10px;border:1px solid #d0d5dd;bor
 .list{max-height:70vh;overflow:auto;padding:0}.item{padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}.item:hover,.item.sel{background:#fff7f0}
 .item b{display:block}.big{font-size:22px;font-weight:900;margin:0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .status{font-weight:800;margin:10px 0}.rules{font-size:13px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 12px}
-.rules li{margin:2px 0}code{background:var(--soft);padding:2px 6px;border-radius:6px;word-break:break-all}`;
+.rules li{margin:2px 0}.meters{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;font-weight:700;margin:6px 0}
+.meters span{display:block;height:12px;background:#eee;border-radius:6px;overflow:hidden;margin-top:4px}.meters i{display:block;height:100%;width:0;background:var(--g);transition:width .1s}code{background:var(--soft);padding:2px 6px;border-radius:6px;word-break:break-all}`;
 
 function callerPage(k) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -326,6 +327,7 @@ $('detail').innerHTML='<p class="big">'+esc(p.name)+'</p><p class="muted">'+esc(
 (p.preview?'<p>Their preview: <a href="'+esc(p.preview)+'" target="_blank" rel="noopener">'+esc(p.preview)+'</a></p>':'')+
 '<div class="row"><button class="g" id="callBtn" '+(p.blocked?'disabled':'')+' onclick="dial()">📞 Call</button><button class="r" id="hangBtn" disabled onclick="hang()">Hang up</button><button id="muteBtn" disabled onclick="mute()">Mute</button></div>'+
 '<div class="status" id="st">'+(p.blocked?'⛔ '+esc(p.blocked):'Ready.')+'</div>'+
+'<div class="meters" id="meters" style="display:none"><div>You (your mic)<span><i id="mIn"></i></span></div><div>Them (the phone)<span><i id="mOut"></i></span></div></div>'+
 '<h2 style="margin-top:14px">Result</h2><label>Result</label><select id="res"><option value="">Choose…</option>'+S.results.map(x=>'<option'+(r.result===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select>'+
 '<div class="row" style="margin-top:4px"><div style="flex:1;min-width:140px"><label>Language used</label><select id="lang"><option'+(r.lang==='English'?' selected':'')+'>English</option><option'+(r.lang==='Spanish'?' selected':'')+'>Spanish</option></select></div><div style="flex:2;min-width:180px"><label>Owner name</label><input id="owner" value="'+esc(r.owner)+'"></div></div>'+
 '<label>Email (if they gave it)</label><input id="email" type="email" value="'+esc(r.email)+'"><label>Best time / comments</label><textarea id="comments" rows="3">'+esc(r.comments)+'</textarea>'+
@@ -334,8 +336,11 @@ async function getDevice(){if(device)return device;const r=await fetch('/dialer/
 device=new Twilio.Device(d.token,{codecPreferences:['opus','pcmu'],logLevel:'error'});device.on('tokenWillExpire',async()=>{const x=await (await fetch('/dialer/api/token?k='+K)).json();if(x.token)device.updateToken(x.token);});return device;}
 function setBtns(on){$('callBtn').disabled=on;$('hangBtn').disabled=!on;$('muteBtn').disabled=!on;}
 async function dial(){const st=$('st');try{st.textContent='Connecting…';const d=await getDevice();call=await d.connect({params:{prospectId:sel,k:K}});setBtns(true);
+window.__lv={in:0,out:0};$('meters').style.display='grid';
+call.on('volume',(i,o)=>{window.__lv.in=Math.max(window.__lv.in,i);window.__lv.out=Math.max(window.__lv.out,o);$('mIn').style.width=Math.min(100,i*300)+'%';$('mOut').style.width=Math.min(100,o*300)+'%';});
+call.on('warning',(n)=>{if(/audio|packet|rtt|jitter|mos/i.test(n))st.textContent='⚠ Weak connection ('+n+'). If they cannot hear you, hang up and check your internet.';});
 call.on('accept',()=>{t0=Date.now();timer=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);st.textContent='On the call · '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');},1000);st.textContent='Ringing / connected…';});
-const end=()=>{clearInterval(timer);call=null;setBtns(false);$('callBtn').disabled=true;st.textContent='Call ended. Choose the result below and press Save result.';load();};
+const end=()=>{clearInterval(timer);$('meters').style.display='none';call=null;setBtns(false);$('callBtn').disabled=true;st.textContent='Call ended. Choose the result below and press Save result.';load();};
 call.on('disconnect',end);call.on('cancel',end);call.on('reject',end);call.on('error',e=>{st.textContent='Error: '+(e.message||e);});}catch(e){st.textContent='Could not call: '+e.message;call=null;}}
 function hang(){if(call)call.disconnect();}
 function mute(){if(!call)return;const m=!call.isMuted();call.mute(m);$('muteBtn').textContent=m?'Unmute':'Mute';}
