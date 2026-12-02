@@ -347,6 +347,9 @@ def main():
         with open(os.path.join(d, 'index.html'), 'w') as f:
             f.write(page(p))
         print('wrote', p['slug'])
+    # Name list for the 'Find your preview' box on jobsitephone.com
+    with open(os.path.join(ROOT, 'preview', 'list.js'), 'w') as f:
+        f.write('window.PREVIEWS = ' + json.dumps([{'name': p['name'], 'slug': p['slug']} for p in PROSPECTS]) + ';\n')
     with open(os.path.join(ROOT, 'robots.txt'), 'w') as f:
         f.write('User-agent: *\nDisallow: /preview/\nDisallow: /server/\n')
 

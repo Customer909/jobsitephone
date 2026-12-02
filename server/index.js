@@ -7,6 +7,7 @@
 // Env: ANTHROPIC_API_KEY (required), PUBLIC_URL (e.g. https://jobsitephone-voice.onrender.com),
 //      ADMIN_KEY (to read /calls), MODEL (optional, default claude-opus-5-5),
 //      RESEND_API_KEY + NOTIFY_EMAIL + FROM_EMAIL (optional: email each demo call's summary).
+//      Dialer (dialer.js): TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, DATA_DIR (persistent disk).
 
 const crypto = require('crypto');
 const http = require('http');
@@ -77,6 +78,9 @@ const app = express();
 app.use(express.urlencoded({ extended: false }));
 
 app.get('/health', (req, res) => res.send('ok'));
+
+// Caller dialer for hired callers (see dialer.js): /dialer and /dialer/admin
+app.use('/dialer', require('./dialer').router);
 
 // Twilio voice webhook for the demo number.
 app.post('/voice', (req, res) => {
