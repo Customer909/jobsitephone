@@ -7,6 +7,11 @@
 //   - each business once; a second call only if the owner asked for a callback
 //   - weekdays 9 AM–5 PM Pacific only (test numbers are exempt)
 // Calls are NOT recorded (California needs everyone's consent to record).
+// Two ways to talk:
+//   - computer: browser audio (Twilio Voice SDK)
+//   - phone ("bridge"): Twilio rings the caller's own phone first, then dials the
+//     business. Only the ONE phone the owner sets on the admin page can be rung,
+//     so the caller link can't be used to place calls anywhere else.
 //
 // The owner manages everything at /dialer/admin?key=<ADMIN_KEY>: the caller's
 // link, the prospect list (paste CSV), results, and a CSV export.
@@ -46,7 +51,7 @@ const baseUrl = (req) => (process.env.PUBLIC_URL || `https://${req.headers.host}
 const nowPT = () => new Date().toLocaleString('en-US', { timeZone: TZ });
 
 // ------------------------------------------------------------------ storage
-function blank() { return { callerKey: '', voice: {}, prospects: [], calls: [], results: {} }; }
+function blank() { return { callerKey: '', callerPhone: '', voice: {}, prospects: [], calls: [], results: {} }; }
 let state = blank();
 try { state = Object.assign(blank(), JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first run */ }
 if (!state.callerKey) { state.callerKey = crypto.randomBytes(12).toString('hex'); }
@@ -65,6 +70,11 @@ function e164(v) {
   if (d.length === 10) return '+1' + d;
   if (d.length === 11 && d[0] === '1') return '+' + d;
   return '';
+}
+function intlPhone(v) {
+  const t = String(v || '').trim();
+  if (/^\+\d{8,15}$/.test(t.replace(/[\s().-]/g, ''))) return t.replace(/[\s().-]/g, '');
+  return e164(t);
 }
 function inCallingHours(d = new Date()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', hourCycle: 'h23' })
@@ -143,6 +153,8 @@ function publicState() {
   return {
     hoursOpen: inCallingHours(),
     now: nowPT(),
+    phoneMode: !!state.callerPhone,
+    callerPhoneEnd: state.callerPhone ? state.callerPhone.slice(-4) : '',
     results: RESULTS,
     prospects: state.prospects.map(p => ({
       id: p.id, name: p.name, trade: p.trade, city: p.city, phone: p.phone, spanish: p.spanish, preview: p.preview, note: p.note, test: !!p.test,
@@ -186,6 +198,79 @@ router.post('/api/result', (req, res) => {
   res.json({ ok: true, state: publicState() });
 });
 
+// --- phone ("bridge") calls: ring the caller's own phone, then the business
+const activeBridge = () => state.calls.find(c => c.mode === 'phone' && !c.ended && (Date.now() - (c.t || 0)) < 45 * 60e3);
+router.post('/api/bridge', async (req, res) => {
+  if (!isCaller(req)) return res.status(404).json({});
+  if (!rest) return res.status(500).json({ error: 'Twilio is not set up.' });
+  if (!state.callerPhone) return res.status(400).json({ error: 'Your phone number is not set yet. Ask the owner to add it.' });
+  const p = state.prospects.find(x => x.id === (req.body || {}).id);
+  const why = blockReason(p);
+  if (why) return res.status(400).json({ error: why });
+  if (activeBridge()) return res.status(400).json({ error: 'Another call is still going. Hang up first.' });
+  const call = { id: crypto.randomBytes(6).toString('hex'), prospectId: p.id, mode: 'phone', at: nowPT(), t: Date.now(), status: 'calling you', seconds: 0, answeredOrRang: false };
+  state.calls.push(call); save();
+  const b = baseUrl(req);
+  try {
+    const leg = await rest.calls.create({
+      to: state.callerPhone, from: CALLER_ID, timeout: 30,
+      url: `${b}/dialer/bridge/connect?c=${call.id}`, method: 'POST',
+      statusCallback: `${b}/dialer/bridge/status?c=${call.id}`, statusCallbackMethod: 'POST', statusCallbackEvent: ['completed'],
+    });
+    call.legSid = leg.sid; save();
+    res.json({ ok: true, c: call.id });
+  } catch (e) {
+    call.ended = true; call.status = 'failed: ' + e.message; save();
+    console.error('[dialer] bridge failed:', e.message);
+    res.status(500).json({ error: 'Could not ring your phone: ' + e.message });
+  }
+});
+router.get('/api/call', (req, res) => {
+  if (!isCaller(req)) return res.status(404).json({});
+  const c = state.calls.find(x => x.id === req.query.c);
+  if (!c) return res.status(404).json({});
+  res.json({ status: c.status, seconds: c.seconds || 0, ended: !!c.ended, bizAt: c.bizAt || 0, now: Date.now() });
+});
+router.post('/api/bridge/hangup', async (req, res) => {
+  if (!isCaller(req)) return res.status(404).json({});
+  const c = state.calls.find(x => x.id === (req.body || {}).c);
+  if (c && c.legSid && !c.ended) { try { await rest.calls(c.legSid).update({ status: 'completed' }); } catch (e) { console.error('[dialer] hangup:', e.message); } }
+  res.json({ ok: true });
+});
+// The caller answered their own phone: now dial the business.
+router.post('/bridge/connect', (req, res) => {
+  if (!fromTwilio(req)) return res.status(403).send('Forbidden');
+  const vr = new twilio.twiml.VoiceResponse();
+  const c = state.calls.find(x => x.id === req.query.c);
+  const p = c && state.prospects.find(x => x.id === c.prospectId);
+  const why = c ? blockReason(p) : 'Call not found.';
+  if (why) { vr.say({ voice: 'Polly.Joanna' }, 'Call not allowed. ' + why); vr.hangup(); if (c) { c.status = 'blocked'; c.ended = true; save(); } return res.type('text/xml').send(vr.toString()); }
+  c.answeredOrRang = true; c.status = 'dialing business'; save();
+  vr.say({ voice: 'Polly.Joanna' }, 'Connecting you to ' + p.name + '.');
+  const b = baseUrl(req);
+  const dial = vr.dial({ callerId: CALLER_ID, answerOnBridge: true, timeout: 30, timeLimit: 1800, action: `${b}/dialer/voice/done?c=${c.id}`, method: 'POST' });
+  dial.number({ statusCallback: `${b}/dialer/bridge/biz?c=${c.id}`, statusCallbackEvent: 'answered', statusCallbackMethod: 'POST' }, e164(p.phone));
+  res.type('text/xml').send(vr.toString());
+});
+router.post('/bridge/biz', (req, res) => {
+  if (!fromTwilio(req)) return res.status(403).send('Forbidden');
+  const c = state.calls.find(x => x.id === req.query.c);
+  if (c && req.body.CallStatus === 'in-progress') { c.status = 'connected'; c.bizAt = Date.now(); save(); }
+  res.sendStatus(204);
+});
+// The caller's own phone leg finished (or never answered).
+router.post('/bridge/status', (req, res) => {
+  if (!fromTwilio(req)) return res.status(403).send('Forbidden');
+  const c = state.calls.find(x => x.id === req.query.c);
+  if (c) {
+    c.ended = true;
+    if (c.status === 'calling you') c.status = 'your phone: ' + (req.body.CallStatus || 'no answer');
+    else if (c.status === 'dialing business' || c.status === 'connected') c.status = 'ended';
+    save();
+  }
+  res.sendStatus(204);
+});
+
 // --- Twilio webhooks (TwiML app voice URL)
 router.post('/voice', (req, res) => {
   const vr = new twilio.twiml.VoiceResponse();
@@ -209,6 +294,7 @@ router.post('/voice/done', (req, res) => {
     c.seconds = Number(req.body.DialCallDuration || 0);
     // A failed call (bad number, carrier error) doesn't use up the one try.
     if (c.status === 'failed') c.answeredOrRang = false;
+    if (c.mode === 'phone') { c.ended = true; c.status = c.status === 'completed' ? 'ended' : 'business: ' + c.status; }
     save();
   }
   res.type('text/xml').send(new twilio.twiml.VoiceResponse().toString());
@@ -252,6 +338,14 @@ router.post('/admin/remove', (req, res) => {
   // Only test rows and never-called rows can be removed, so the call history stays complete.
   if (p && (p.test || !state.calls.some(c => c.prospectId === p.id))) { state.prospects = state.prospects.filter(x => x !== p); save(); }
   res.redirect(`/dialer/admin?key=${encodeURIComponent(req.body.key)}`);
+});
+router.post('/admin/caller-phone', (req, res) => {
+  if (!isAdmin(req)) return res.status(404).send('Not found');
+  const v = String(req.body.phone || '').trim();
+  const ph = v ? intlPhone(v) : '';
+  if (v && !ph) return res.redirect(`/dialer/admin?key=${encodeURIComponent(req.body.key)}&msg=${encodeURIComponent('That phone number did not look right. Use +34 612 345 678 for Spain, or a 10-digit US number.')}`);
+  state.callerPhone = ph; save();
+  res.redirect(`/dialer/admin?key=${encodeURIComponent(req.body.key)}&msg=${encodeURIComponent(ph ? 'Caller phone saved: ' + ph : 'Caller phone removed.')}`);
 });
 router.post('/admin/new-link', (req, res) => {
   if (!isAdmin(req)) return res.status(404).send('Not found');
@@ -299,7 +393,7 @@ function callerPage(k) {
 <li>Calls work weekdays 9 AM–5 PM Pacific only. One short voicemail if no one answers.</li>
 <li>Calls show JobsitePhone's number, (562) 647-3168. If they call back, our AI receptionist answers.</li>
 <li>Texting isn't available yet: if they want to see it, tell them <b>jobsitephone.com</b> and to type their business name in the box there. Ask for an email if they prefer.</li>
-<li>Use a headset. Allow the microphone when the browser asks.</li></ul></div>
+<li><b>My phone</b> (best): press Call, your phone rings, answer it, and we connect you to the business. <b>This computer</b>: use a headset and allow the microphone.</li></ul></div>
 <div class="grid">
  <div class="card list" id="list"></div>
  <div>
@@ -325,6 +419,7 @@ function pick(id){if(call)return;sel=id;renderList();renderDetail();}
 function renderDetail(){const p=S.prospects.find(x=>x.id===sel);if(!p)return;const r=p.result||{};
 $('detail').innerHTML='<p class="big">'+esc(p.name)+'</p><p class="muted">'+esc(p.trade)+' · '+esc(p.city)+' · '+esc(p.phone)+(p.spanish?' · Try Spanish: '+esc(p.spanish):'')+'</p>'+(p.note?'<p><b>Note:</b> '+esc(p.note)+'</p>':'')+
 (p.preview?'<p>Their preview: <a href="'+esc(p.preview)+'" target="_blank" rel="noopener">'+esc(p.preview)+'</a></p>':'')+
+'<div class="row" style="margin-bottom:8px"><label style="margin:0;font-weight:700">Talk using:</label><select id="mode" style="width:auto" onchange="setMode(this.value)"><option value="phone"'+(MODE==='phone'?' selected':'')+(S.phoneMode?'':' disabled')+'>My phone'+(S.phoneMode?' (…'+esc(S.callerPhoneEnd)+')':' (not set up)')+'</option><option value="web"'+(MODE==='web'?' selected':'')+'>This computer (headset)</option></select></div>'+
 '<div class="row"><button class="g" id="callBtn" '+(p.blocked?'disabled':'')+' onclick="dial()">📞 Call</button><button class="r" id="hangBtn" disabled onclick="hang()">Hang up</button><button id="muteBtn" disabled onclick="mute()">Mute</button></div>'+
 '<div class="status" id="st">'+(p.blocked?'⛔ '+esc(p.blocked):'Ready.')+'</div>'+
 '<div class="meters" id="meters" style="display:none"><div>You (your mic)<span><i id="mIn"></i></span></div><div>Them (the phone)<span><i id="mOut"></i></span></div></div>'+
@@ -335,19 +430,31 @@ $('detail').innerHTML='<p class="big">'+esc(p.name)+'</p><p class="muted">'+esc(
 async function getDevice(){if(device)return device;const r=await fetch('/dialer/api/token?k='+K);const d=await r.json();if(!d.token)throw new Error(d.error||'No token');
 device=new Twilio.Device(d.token,{codecPreferences:['opus','pcmu'],logLevel:'error'});device.on('tokenWillExpire',async()=>{const x=await (await fetch('/dialer/api/token?k='+K)).json();if(x.token)device.updateToken(x.token);});return device;}
 function setBtns(on){$('callBtn').disabled=on;$('hangBtn').disabled=!on;$('muteBtn').disabled=!on;}
-async function dial(){const st=$('st');try{st.textContent='Connecting…';const d=await getDevice();call=await d.connect({params:{prospectId:sel,k:K}});setBtns(true);
+let MODE='web';try{MODE=localStorage.getItem('jpMode')||'';}catch(e){}
+function setMode(m){MODE=m;try{localStorage.setItem('jpMode',m);}catch(e){}}
+let bridge=null,poll=null;
+async function dialPhone(){const st=$('st');st.textContent='Calling your phone… answer it.';setBtns(true);$('muteBtn').disabled=true;
+const r=await fetch('/dialer/api/bridge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:K,id:sel})});const d=await r.json();
+if(!r.ok){st.textContent='Could not call: '+(d.error||r.status);setBtns(false);return;}
+bridge=d.c;call={bridge:true};
+poll=setInterval(async()=>{const x=await (await fetch('/dialer/api/call?k='+K+'&c='+bridge)).json().catch(()=>null);if(!x)return;
+ if(x.status==='calling you')st.textContent='Calling your phone… answer it.';
+ else if(x.status==='dialing business')st.textContent='Ringing the business…';
+ else if(x.status==='connected'){const s=Math.round((x.now-x.bizAt)/1000);st.textContent='On the call · '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+ if(x.ended){clearInterval(poll);poll=null;bridge=null;call=null;setBtns(false);$('callBtn').disabled=true;st.textContent=(x.status==='ended'?'Call ended.':'Call ended ('+x.status+').')+' Choose the result below and press Save result.';load();}},2000);}
+async function dial(){if(MODE!=='web'&&S.phoneMode)return dialPhone();const st=$('st');try{st.textContent='Connecting…';const d=await getDevice();call=await d.connect({params:{prospectId:sel,k:K}});setBtns(true);
 window.__lv={in:0,out:0};$('meters').style.display='grid';
 call.on('volume',(i,o)=>{window.__lv.in=Math.max(window.__lv.in,i);window.__lv.out=Math.max(window.__lv.out,o);$('mIn').style.width=Math.min(100,i*300)+'%';$('mOut').style.width=Math.min(100,o*300)+'%';});
 call.on('warning',(n)=>{if(/audio|packet|rtt|jitter|mos/i.test(n))st.textContent='⚠ Weak connection ('+n+'). If they cannot hear you, hang up and check your internet.';});
 call.on('accept',()=>{t0=Date.now();timer=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);st.textContent='On the call · '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');},1000);st.textContent='Ringing / connected…';});
 const end=()=>{clearInterval(timer);$('meters').style.display='none';call=null;setBtns(false);$('callBtn').disabled=true;st.textContent='Call ended. Choose the result below and press Save result.';load();};
 call.on('disconnect',end);call.on('cancel',end);call.on('reject',end);call.on('error',e=>{st.textContent='Error: '+(e.message||e);});}catch(e){st.textContent='Could not call: '+e.message;call=null;}}
-function hang(){if(call)call.disconnect();}
-function mute(){if(!call)return;const m=!call.isMuted();call.mute(m);$('muteBtn').textContent=m?'Unmute':'Mute';}
+function hang(){if(bridge){fetch('/dialer/api/bridge/hangup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:K,c:bridge})});$('st').textContent='Hanging up…';return;}if(call&&call.disconnect)call.disconnect();}
+function mute(){if(!call||!call.mute)return;const m=!call.isMuted();call.mute(m);$('muteBtn').textContent=m?'Unmute':'Mute';}
 async function saveRes(){const b={k:K,id:sel,result:$('res').value,lang:$('lang').value,owner:$('owner').value,email:$('email').value,comments:$('comments').value};
 if(!b.result){alert('Choose a result first.');return;}const r=await fetch('/dialer/api/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const d=await r.json();
 if(!r.ok){alert(d.error||'Could not save.');return;}S=d.state;renderList();renderDetail();$('saved').textContent='Saved ✓';}
-load();setInterval(()=>{if(!call)load();},60000);
+load().then(()=>{if(!MODE)MODE=S.phoneMode?'phone':'web';});setInterval(()=>{if(!call)load();},60000);
 </script></body></html>`;
 }
 
@@ -374,6 +481,8 @@ ${rest ? '' : '<div class="card" style="background:#fee4e2">Twilio is not connec
 <div class="card"><h2>Progress</h2><p>${ps.length} businesses · ${done} with a result · <b>${interested} interested</b> · ${dnc} do not contact · ${state.calls.length} calls · ${Math.round(talk / 60)} min talk time</p>
 <a class="btn" href="/dialer/admin/export.csv?key=${encodeURIComponent(key)}">Download results (CSV)</a></div>
 <div class="card" style="overflow:auto"><h2>Businesses</h2><table><tr><th>Business</th><th>Calls</th><th>Result</th><th>Owner / email</th><th>Comments</th><th></th></tr>${rows || '<tr><td colspan="6" class="muted">No list yet.</td></tr>'}</table></div>
+<div class="card"><h2>Caller's own phone</h2><p class="muted">For "Call through my phone": the dialer rings this number first, then connects the caller to the business. It is the only number it will ever ring this way. Spain example: +34 612 345 678.</p>
+<form method="post" action="/dialer/admin/caller-phone" class="row"><input type="hidden" name="key" value="${esc(key)}"><input name="phone" value="${esc(state.callerPhone)}" placeholder="+34 …" style="max-width:240px"><button>Save</button></form></div>
 <div class="card"><h2>Add a test number</h2><p class="muted">A test number can be called any time, as often as you like, to try the dialer.</p>
 <form method="post" action="/dialer/admin/test" class="row"><input type="hidden" name="key" value="${esc(key)}"><input name="label" placeholder="Label (e.g. Ernesto cell)" style="max-width:220px"><input name="phone" placeholder="Phone" style="max-width:180px"><button>Add</button></form></div>
 <div class="card"><h2>Load the list (paste CSV)</h2><p class="muted">Columns: name, trade, city, phone, spanish, preview, note. Businesses already on the list (same phone) are updated, never duplicated.</p>
