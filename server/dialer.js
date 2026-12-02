@@ -51,7 +51,7 @@ const baseUrl = (req) => (process.env.PUBLIC_URL || `https://${req.headers.host}
 const nowPT = () => new Date().toLocaleString('en-US', { timeZone: TZ });
 
 // ------------------------------------------------------------------ storage
-function blank() { return { callerKey: '', callerPhone: '', voice: {}, prospects: [], calls: [], results: {} }; }
+function blank() { return { callerKey: '', callerPhone: '', pendingPhone: '', voice: {}, prospects: [], calls: [], results: {} }; }
 let state = blank();
 try { state = Object.assign(blank(), JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first run */ }
 if (!state.callerKey) { state.callerKey = crypto.randomBytes(12).toString('hex'); }
@@ -155,6 +155,7 @@ function publicState() {
     now: nowPT(),
     phoneMode: !!state.callerPhone,
     callerPhoneEnd: state.callerPhone ? state.callerPhone.slice(-4) : '',
+    pendingPhone: !!state.pendingPhone,
     results: RESULTS,
     prospects: state.prospects.map(p => ({
       id: p.id, name: p.name, trade: p.trade, city: p.city, phone: p.phone, spanish: p.spanish, preview: p.preview, note: p.note, test: !!p.test,
@@ -224,6 +225,15 @@ router.post('/api/bridge', async (req, res) => {
     console.error('[dialer] bridge failed:', e.message);
     res.status(500).json({ error: 'Could not ring your phone: ' + e.message });
   }
+});
+// The caller asks to use their own phone; the owner must approve it on the admin page.
+router.post('/api/my-phone', (req, res) => {
+  if (!isCaller(req)) return res.status(404).json({});
+  const ph = intlPhone((req.body || {}).phone);
+  if (!ph) return res.status(400).json({ error: 'Use the full number with country code, e.g. +34 612 345 678.' });
+  state.pendingPhone = ph; save();
+  console.log('[dialer] caller asked to use phone ending', ph.slice(-4));
+  res.json({ ok: true });
 });
 router.get('/api/call', (req, res) => {
   if (!isCaller(req)) return res.status(404).json({});
@@ -347,6 +357,12 @@ router.post('/admin/caller-phone', (req, res) => {
   state.callerPhone = ph; save();
   res.redirect(`/dialer/admin?key=${encodeURIComponent(req.body.key)}&msg=${encodeURIComponent(ph ? 'Caller phone saved: ' + ph : 'Caller phone removed.')}`);
 });
+router.post('/admin/approve-phone', (req, res) => {
+  if (!isAdmin(req)) return res.status(404).send('Not found');
+  if (req.body.approve === 'yes' && state.pendingPhone) state.callerPhone = state.pendingPhone;
+  state.pendingPhone = ''; save();
+  res.redirect(`/dialer/admin?key=${encodeURIComponent(req.body.key)}&msg=${encodeURIComponent(req.body.approve === 'yes' ? 'Approved. The dialer will ring ' + state.callerPhone : 'Request declined.')}`);
+});
 router.post('/admin/new-link', (req, res) => {
   if (!isAdmin(req)) return res.status(404).send('Not found');
   state.callerKey = crypto.randomBytes(12).toString('hex'); save();
@@ -420,6 +436,7 @@ function renderDetail(){const p=S.prospects.find(x=>x.id===sel);if(!p)return;con
 $('detail').innerHTML='<p class="big">'+esc(p.name)+'</p><p class="muted">'+esc(p.trade)+' · '+esc(p.city)+' · '+esc(p.phone)+(p.spanish?' · Try Spanish: '+esc(p.spanish):'')+'</p>'+(p.note?'<p><b>Note:</b> '+esc(p.note)+'</p>':'')+
 (p.preview?'<p>Their preview: <a href="'+esc(p.preview)+'" target="_blank" rel="noopener">'+esc(p.preview)+'</a></p>':'')+
 '<div class="row" style="margin-bottom:8px"><label style="margin:0;font-weight:700">Talk using:</label><select id="mode" style="width:auto" onchange="setMode(this.value)"><option value="phone"'+(MODE==='phone'?' selected':'')+(S.phoneMode?'':' disabled')+'>My phone'+(S.phoneMode?' (…'+esc(S.callerPhoneEnd)+')':' (not set up)')+'</option><option value="web"'+(MODE==='web'?' selected':'')+'>This computer (headset)</option></select></div>'+
+'<div class="muted" style="margin:-2px 0 8px">'+(S.pendingPhone?'Your phone number is waiting for approval.':'Calls ring your phone ending …'+esc(S.callerPhoneEnd||'(none yet)')+'. ')+'<a href="#" onclick="askPhone();return false">Use a different phone</a></div>'+
 '<div class="row"><button class="g" id="callBtn" '+(p.blocked?'disabled':'')+' onclick="dial()">📞 Call</button><button class="r" id="hangBtn" disabled onclick="hang()">Hang up</button><button id="muteBtn" disabled onclick="mute()">Mute</button></div>'+
 '<div class="status" id="st">'+(p.blocked?'⛔ '+esc(p.blocked):'Ready.')+'</div>'+
 '<div class="meters" id="meters" style="display:none"><div>You (your mic)<span><i id="mIn"></i></span></div><div>Them (the phone)<span><i id="mOut"></i></span></div></div>'+
@@ -442,6 +459,8 @@ poll=setInterval(async()=>{const x=await (await fetch('/dialer/api/call?k='+K+'&
  else if(x.status==='dialing business')st.textContent='Ringing the business…';
  else if(x.status==='connected'){const s=Math.round((x.now-x.bizAt)/1000);st.textContent='On the call · '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
  if(x.ended){clearInterval(poll);poll=null;bridge=null;call=null;setBtns(false);$('callBtn').disabled=true;st.textContent=(x.status==='ended'?'Call ended.':'Call ended ('+x.status+').')+' Choose the result below and press Save result.';load();}},2000);}
+async function askPhone(){const v=prompt('Your phone number with country code (example: +34 612 345 678). The owner approves it before calls use it.');if(!v)return;
+const r=await fetch('/dialer/api/my-phone',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:K,phone:v})});const d=await r.json();alert(r.ok?'Sent. It works once the owner approves it.':(d.error||'Could not save.'));load();}
 async function dial(){if(MODE!=='web'&&S.phoneMode)return dialPhone();const st=$('st');try{st.textContent='Connecting…';const d=await getDevice();call=await d.connect({params:{prospectId:sel,k:K}});setBtns(true);
 window.__lv={in:0,out:0};$('meters').style.display='grid';
 call.on('volume',(i,o)=>{window.__lv.in=Math.max(window.__lv.in,i);window.__lv.out=Math.max(window.__lv.out,o);$('mIn').style.width=Math.min(100,i*300)+'%';$('mOut').style.width=Math.min(100,o*300)+'%';});
@@ -481,6 +500,7 @@ ${rest ? '' : '<div class="card" style="background:#fee4e2">Twilio is not connec
 <div class="card"><h2>Progress</h2><p>${ps.length} businesses · ${done} with a result · <b>${interested} interested</b> · ${dnc} do not contact · ${state.calls.length} calls · ${Math.round(talk / 60)} min talk time</p>
 <a class="btn" href="/dialer/admin/export.csv?key=${encodeURIComponent(key)}">Download results (CSV)</a></div>
 <div class="card" style="overflow:auto"><h2>Businesses</h2><table><tr><th>Business</th><th>Calls</th><th>Result</th><th>Owner / email</th><th>Comments</th><th></th></tr>${rows || '<tr><td colspan="6" class="muted">No list yet.</td></tr>'}</table></div>
+${state.pendingPhone ? `<div class="card" style="background:#fff7ed;border-color:#fdba74"><h2>Your caller asked to use this phone: ${esc(state.pendingPhone)}</h2><p class="muted">If you approve, "My phone" calls ring this number (replacing ${esc(state.callerPhone || 'none')}).</p><form method="post" action="/dialer/admin/approve-phone" class="row"><input type="hidden" name="key" value="${esc(key)}"><button class="o" name="approve" value="yes">Approve</button><button name="approve" value="no">Decline</button></form></div>` : ''}
 <div class="card"><h2>Caller's own phone</h2><p class="muted">For "Call through my phone": the dialer rings this number first, then connects the caller to the business. It is the only number it will ever ring this way. Spain example: +34 612 345 678.</p>
 <form method="post" action="/dialer/admin/caller-phone" class="row"><input type="hidden" name="key" value="${esc(key)}"><input name="phone" value="${esc(state.callerPhone)}" placeholder="+34 …" style="max-width:240px"><button>Save</button></form></div>
 <div class="card"><h2>Add a test number</h2><p class="muted">A test number can be called any time, as often as you like, to try the dialer.</p>
