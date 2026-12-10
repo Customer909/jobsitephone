@@ -26,7 +26,19 @@ const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
 const VOICE = process.env.VOICE || 'cgSgspJ2msm6clMCkdW9-turbo_v2_5-0.92_0.45_0.8'; // "Jessica" — warm, conversational
 
 const sessions = new Map(); // token → call session (a call lasts minutes; memory is enough)
-const calls = [];           // last 100 finished demo calls, newest first (lost on restart — also logged)
+// Demo calls and signups are saved to DATA_DIR (the persistent disk) so they
+// survive restarts and deploys.
+const fs = require('fs');
+const path = require('path');
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+function loadList(name) {
+  try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')); } catch { return []; }
+}
+function saveList(name, list) {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(path.join(DATA_DIR, name), JSON.stringify(list)); }
+  catch (e) { console.error('[save] ' + name + ' failed:', e.message); }
+}
+const calls = loadList('demo-calls.json'); // last 100 finished demo calls, newest first
 
 const esc = (s) => String(s == null ? '' : s).replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
 const baseUrl = (req) => (process.env.PUBLIC_URL || `https://${req.headers.host}`).replace(/\/$/, '');
@@ -106,7 +118,7 @@ app.post('/voice/after', (req, res) => {
 // Owner view of recent demo calls: /calls?key=ADMIN_KEY
 app.get('/calls', (req, res) => {
   if (!process.env.ADMIN_KEY || req.query.key !== process.env.ADMIN_KEY) return res.status(404).send('Not found');
-  const rows = calls.map(c => `<div class="c"><b>${esc(c.when)}</b> · from ${esc(c.from)} · ${esc(c.lang)}<pre>${esc(c.summary || '(no summary)')}</pre><details><summary>Transcript</summary><pre>${esc(c.transcript)}</pre></details></div>`).join('') || '<p>No demo calls yet (the list resets when the server restarts).</p>';
+  const rows = calls.map(c => `<div class="c"><b>${esc(c.when)}</b> · from ${esc(c.from)} · ${esc(c.lang)}<pre>${esc(c.summary || '(no summary)')}</pre><details><summary>Transcript</summary><pre>${esc(c.transcript)}</pre></details></div>`).join('') || '<p>No demo calls yet.</p>';
   res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JobsitePhone demo calls</title><style>body{font-family:system-ui,Arial;max-width:820px;margin:24px auto;padding:0 16px;color:#16181d}.c{border:1px solid #e4e7ec;border-radius:12px;padding:14px;margin:12px 0}pre{white-space:pre-wrap;font-family:inherit;margin:8px 0}</style><h1>Demo calls</h1>${rows}`);
 });
 
@@ -114,7 +126,7 @@ app.get('/calls', (req, res) => {
 // The form at jobsitephone.com/start posts here. Each signup is kept in memory,
 // written to the log as one "[signup]" JSON line (so it survives a restart in
 // Render's logs), and emailed if the Resend env vars are set.
-const signups = [];
+const signups = loadList('signups.json');
 const SIGNUP_FIELDS = ['business', 'trade', 'city', 'services', 'area', 'current_site', 'name', 'cell', 'email', 'biz_phone', 'answer_mode', 'languages', 'notes', 'lang', 'source'];
 const ALLOWED_ORIGINS = ['https://jobsitephone.com', 'https://www.jobsitephone.com'];
 const recentByIp = new Map();
@@ -142,13 +154,14 @@ app.post('/signup', express.json({ limit: '20kb' }), async (req, res) => {
   if (!rec.business || !rec.name || !rec.cell || !b.consent) return res.status(400).json({ ok: false, error: 'missing' });
   signups.unshift(rec);
   if (signups.length > 200) signups.pop();
+  saveList('signups.json', signups);
   console.log('[signup]', JSON.stringify(rec));
   res.json({ ok: true });
   emailSignup(rec);
 });
 app.get('/signups', (req, res) => {
   if (!process.env.ADMIN_KEY || req.query.key !== process.env.ADMIN_KEY) return res.status(404).send('Not found');
-  const rows = signups.map(s => `<div class="c"><b>${esc(s.business)}</b> · ${esc(s.trade)} · ${esc(s.city)}<br><small>${esc(s.when)} · ${esc(s.lang)}</small><pre>${esc(signupText(s))}</pre></div>`).join('') || '<p>No signups yet (the list resets when the server restarts; older ones are in the Render logs, search "[signup]").</p>';
+  const rows = signups.map(s => `<div class="c"><b>${esc(s.business)}</b> · ${esc(s.trade)} · ${esc(s.city)}<br><small>${esc(s.when)} · ${esc(s.lang)}</small><pre>${esc(signupText(s))}</pre></div>`).join('') || '<p>No signups yet .</p>';
   res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JobsitePhone signups</title><style>body{font-family:system-ui,Arial;max-width:820px;margin:24px auto;padding:0 16px;color:#16181d}.c{border:1px solid #e4e7ec;border-radius:12px;padding:14px;margin:12px 0}pre{white-space:pre-wrap;font-family:inherit;margin:8px 0}</style><h1>Signups</h1>${rows}`);
 });
 function signupText(s) {
@@ -316,6 +329,7 @@ async function finishCall(s) {
   const when = s.startedAt.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' });
   const rec = { when, from: s.from, lang: s.lang, summary, transcript };
   calls.unshift(rec); if (calls.length > 100) calls.pop();
+  saveList('demo-calls.json', calls);
   console.log(`[demo call] ${when} from ${s.from}\n${summary}\n---\n${transcript}`);
   await emailSummary(rec);
 }
