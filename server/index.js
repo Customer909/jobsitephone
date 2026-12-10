@@ -158,12 +158,29 @@ app.post('/signup', express.json({ limit: '20kb' }), async (req, res) => {
   console.log('[signup]', JSON.stringify(rec));
   res.json({ ok: true });
   emailSignup(rec);
+  textAlert(`JobsitePhone SIGNUP: ${rec.business} (${rec.trade || '-'}, ${rec.city || '-'})\nOwner: ${rec.name}\nCell: ${rec.cell}\nEmail: ${rec.email || '-'}`);
 });
 app.get('/signups', (req, res) => {
   if (!process.env.ADMIN_KEY || req.query.key !== process.env.ADMIN_KEY) return res.status(404).send('Not found');
-  const rows = signups.map(s => `<div class="c"><b>${esc(s.business)}</b> · ${esc(s.trade)} · ${esc(s.city)}<br><small>${esc(s.when)} · ${esc(s.lang)}</small><pre>${esc(signupText(s))}</pre></div>`).join('') || '<p>No signups yet .</p>';
+  const rows = signups.map(s => `<div class="c"><b>${esc(s.business)}</b> · ${esc(s.trade)} · ${esc(s.city)}<br><small>${esc(s.when)} · ${esc(s.lang)}</small><pre>${esc(signupText(s))}</pre></div>`).join('') || '<p>No signups yet.</p>';
   res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JobsitePhone signups</title><style>body{font-family:system-ui,Arial;max-width:820px;margin:24px auto;padding:0 16px;color:#16181d}.c{border:1px solid #e4e7ec;border-radius:12px;padding:14px;margin:12px 0}pre{white-space:pre-wrap;font-family:inherit;margin:8px 0}</style><h1>Signups</h1>${rows}`);
 });
+// Text alert to the owner's cell for every signup and every demo call where the
+// caller spoke. ALERT_TO = owner's cell, ALERT_FROM = an SMS-approved number on
+// the same Twilio account. Both are env vars (no phone numbers in this repo).
+async function textAlert(body) {
+  const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: tok, ALERT_TO, ALERT_FROM } = process.env;
+  if (!sid || !tok || !ALERT_TO || !ALERT_FROM) return;
+  try {
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+      method: 'POST',
+      headers: { Authorization: 'Basic ' + Buffer.from(`${sid}:${tok}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ To: ALERT_TO, From: ALERT_FROM, Body: body.slice(0, 1200) }),
+    });
+    if (!r.ok) console.error('[alert] text failed:', r.status, (await r.text()).slice(0, 300));
+  } catch (e) { console.error('[alert] text failed:', e.message); }
+}
+
 function signupText(s) {
   return [
     `Owner: ${s.name}`, `Cell: ${s.cell}`, `Email: ${s.email || '-'}`, `Business phone: ${s.biz_phone || '-'}`,
@@ -331,6 +348,9 @@ async function finishCall(s) {
   calls.unshift(rec); if (calls.length > 100) calls.pop();
   saveList('demo-calls.json', calls);
   console.log(`[demo call] ${when} from ${s.from}\n${summary}\n---\n${transcript}`);
+  if (s.transcript.some(t => t.who === 'Caller')) {
+    textAlert(`JobsitePhone: someone called Ana (demo line)\nFrom: ${s.from}\n${summary || '(no summary)'}`);
+  }
   await emailSummary(rec);
 }
 
